@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Win7 Calendar</title>
+
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        overflow: hidden;
+        width: 100%;
+        height: 100%;
+        font-family: "Segoe UI", Tahoma;
+      }
+
+      /* Container */
+      .calendar {
+        width: 130px;
+        height: 141px;
+        position: relative;
+        -webkit-app-region: drag;
+      }
+
+      /* Shadow */
+      .shadow {
+        position: absolute;
+        bottom: -4px;
+        left: 8px;
+        width: 114px;
+        height: 8px;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(0, 0, 0, 0.35) 0%,
+          rgba(0, 0, 0, 0.15) 60%,
+          rgba(0, 0, 0, 0) 100%
+        );
+        filter: blur(2px);
+        z-index: 0;
+      }
+
+      /* Background */
+      .bg {
+        position: absolute;
+        width: 130px;
+        height: 141px;
+        background: url("../assets/images/calendar/calendar_single_orange.png")
+          no-repeat center;
+        background-size: contain;
+        z-index: 1;
+      }
+
+      /* Rings */
+      .rings {
+        position: absolute;
+        top: 0;
+        width: 130px;
+        height: 24px;
+        background: url("../assets/images/calendar/rings-desk.png") no-repeat
+          center top;
+        background-size: 120px auto; /* scaled properly */
+        z-index: 2;
+      }
+
+      /* Month */
+      .month {
+        position: absolute;
+        top: 20px;
+        width: 100%;
+        text-align: center;
+        font-size: 14px;
+        font-weight: 500;
+        color: white;
+        z-index: 3;
+      }
+
+      /* Day */
+      .day {
+        position: absolute;
+        top: 25px;
+        width: 100%;
+        text-align: center;
+        font-size: 72px;
+        font-weight: 500;
+        color: white;
+        z-index: 2;
+      }
+
+      /* Year */
+      .year {
+        position: absolute;
+        bottom: 14px;
+        width: 100%;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 400;
+        color: white;
+        z-index: 3;
+      }
+
+      /* Flip Animation */
+      .flip-out {
+        transform: rotateX(90deg);
+        opacity: 0;
+      }
+
+      .flip-in {
+        transform: rotateX(0deg);
+        opacity: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="calendar">
+      <div class="shadow"></div>
+      <div class="bg"></div>
+      <div class="rings"></div>
+
+      <div class="month" id="month"></div>
+      <div class="day" id="day"></div>
+      <div class="year" id="year"></div>
+    </div>
+
+    <script src="calendar.js"></script>
+    <script>
+      document.addEventListener("contextmenu", (e) => e.preventDefault());
+    </script>
+  </body>
+</html>

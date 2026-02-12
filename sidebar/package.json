@@ -1,0 +1,58 @@
+{
+  "name": "win7-sidebar",
+  "version": "1.0.0",
+  "description": "Windows 7 Gadget Sidebar Remake",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^40.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "com.kartikeya.win7sidebar",
+    "productName": "Win7 Sidebar",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "../assets/**/*",
+      "../calendar/**/*",
+      "../clock/**/*",
+      "../puzzle/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../assets",
+        "to": "assets"
+      },
+      {
+        "from": "../calendar",
+        "to": "calendar"
+      },
+      {
+        "from": "../clock",
+        "to": "clock"
+      },
+      {
+        "from": "../puzzle",
+        "to": "puzzle"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "../assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

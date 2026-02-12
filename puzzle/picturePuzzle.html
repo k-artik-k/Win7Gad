@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Picture Puzzle</title>
+
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Segoe UI", Tahoma;
+}
+
+/* Gadget container */
+.puzzle {
+  width: 130px;
+  height: 160px;
+  position: relative;
+  background: url("../assets/images/puzzle/background.png") no-repeat center;
+  background-size: contain;
+}
+
+/* Top bar (drag area only) */
+.topbar {
+  position: absolute;
+  top: 15px;
+  width: 130px;
+  text-align: center;
+  font-size: 11px;
+  color: #333;
+  -webkit-app-region: drag;
+}
+
+.topbar img {
+  width: 14px;
+  cursor: pointer;
+  margin: 0 4px;
+  -webkit-app-region: no-drag;
+}
+
+/* Puzzle board */
+.board {
+  position: absolute;
+  top: 31px;
+  left: 11px;
+  width: 108px;
+  height: 108px;
+  display: grid;
+  grid-template-columns: repeat(4, 27px);
+  grid-template-rows: repeat(4, 27px);
+  -webkit-app-region: no-drag;
+}
+
+/* Tiles */
+.tile {
+  width: 27px;
+  height: 27px;
+  background-size: 108px 108px;
+  position: relative;
+  cursor: pointer;
+}
+
+/* 3D Bezel */
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/images/puzzle/tile_bezel.png") no-repeat center;
+  background-size: contain;
+  pointer-events: none;
+}
+
+.empty {
+  background: none;
+}
+
+.empty::after {
+  display: none;
+}
+
+/* Overlay preview */
+.overlay {
+  position: absolute;
+  top: 31px;
+  left: 11px;
+  width: 108px;
+  height: 108px;
+  display: none;
+  z-index: 20;
+  -webkit-app-region: no-drag;
+}
+
+.overlay img {
+  width: 108px;
+  height: 108px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="puzzle">
+
+  <div class="topbar">
+    <img id="prevImg" src="../assets/images/puzzle/settings_left_rest.png" />
+    <span id="timer"></span>
+    <img id="shuffleBtn" src="../assets/images/puzzle/shuffle_up.png" />
+    <img id="hintBtn" src="../assets/images/puzzle/hint_up.png" />
+    <img id="nextImg" src="../assets/images/puzzle/settings_right_rest.png" />
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="overlay" id="overlay">
+    <img id="overlayImg" />
+  </div>
+
+</div>
+
+<script src="picturePuzzle.js"></script>
+<script>
+  document.addEventListener("contextmenu", e => e.preventDefault());
+</script>
+</body>
+</html>
