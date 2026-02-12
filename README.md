@@ -1,4 +1,4 @@
-# 🪟 Win7 Sidebar (Electron Edition)
+# Win7 Sidebar
 
 A nostalgic recreation of Windows 7 Desktop Gadgets built using Electron.
 
@@ -13,7 +13,7 @@ All with Windows 7 style UI and glass aesthetics.
 
 ---
 
-## ✨ Features
+## Features
 
 - Independent draggable gadgets
 - Win7-style glass sidebar
@@ -24,17 +24,17 @@ All with Windows 7 style UI and glass aesthetics.
 
 ---
 
-## 📦 Installation
+## Installation
 
 Download the latest version from:
 
-👉 Releases → Win7 Sidebar Setup.exe
+ Releases → Win7 Sidebar Setup.exe
 
 Run the installer and launch the Sidebar.
 
 ---
 
-## 🛠 Built With
+## Built With
 
 - Electron
 - HTML / CSS / JS
@@ -42,7 +42,7 @@ Run the installer and launch the Sidebar.
 
 ---
 
-## 📸 Screenshots
+## Screenshots
 
 ### Sidebar
 ![Sidebar](screenshots/sidebar.png)
@@ -62,7 +62,7 @@ Run the installer and launch the Sidebar.
 
 ---
 
-## 🚀 Future Plans
+## Future Plans
 
 - CPU Meter gadget
 - Weather gadget
