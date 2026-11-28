@@ -1,0 +1,70 @@
+{
+  "name": "windows-sidebar",
+  "productName": "Windows Sidebar",
+  "version": "7.0.0",
+  "description": "Authentic cross-platform Windows 7 Desktop Gadgets & Sidebar powered by original assets",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "node scripts/launch.js",
+    "test:smoke": "node -e \"const{spawnSync}=require('child_process');const e={...process.env};delete e.ELECTRON_RUN_AS_NODE;const r=spawnSync(require('electron'),['scripts/verify-app.js'],{env:e,stdio:'inherit'});process.exit(r.status??1)\"",
+    "pack:dir": "electron-builder --dir",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux",
+    "build:all": "electron-builder -mwl"
+  },
+  "author": "Windows Sidebar Preservation",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "40.4.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.windows7.sidebar.app",
+    "productName": "Windows Sidebar",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "!scripts/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../Gadgets",
+        "to": "Gadgets",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../settings.ini",
+        "to": "default-settings.ini"
+      }
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "assets/chrome/app_icon.png"
+    },
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["x64", "arm64"] },
+        { "target": "zip", "arch": ["x64", "arm64"] }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "assets/chrome/app_icon.png"
+    },
+    "linux": {
+      "target": [
+        { "target": "AppImage", "arch": ["x64"] },
+        { "target": "zip", "arch": ["x64"] }
+      ],
+      "category": "Utility",
+      "icon": "assets/chrome/app_icon.png"
+    }
+  }
+}

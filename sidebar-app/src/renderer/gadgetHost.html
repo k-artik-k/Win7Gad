@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="gadgetHost.css">
+</head>
+<body>
+  <div id="stage">
+    <div id="gadgetWrap">
+      <iframe id="gadgetFrame" name="gadgetFrame" allowtransparency="true" frameborder="0" scrolling="no"></iframe>
+    </div>
+    <div id="hoverBar" title="">
+      <button id="btnClose" class="ctrlBtn" title="Close gadget"></button>
+      <button id="btnDock" class="ctrlBtn" title="Detach / Attach to Sidebar"></button>
+      <button id="btnOptions" class="ctrlBtn" title="Options"></button>
+      <div id="btnDrag" class="dragHandle" title="Drag gadget"></div>
+    </div>
+    <div id="moveOverlay" title="Click and drag to move"></div>
+  </div>
+  <script src="gadgetHost.js"></script>
+</body>
+</html>

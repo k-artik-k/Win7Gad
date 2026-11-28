@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Desktop Gadgets</title>
+<link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+  <div id="winTitlebar">
+    <div class="titleLeft">
+      <img src="gadget://app/chrome/icon_15.png" class="titleIcon" alt="" />
+      <span class="titleCaption">Desktop Gadgets</span>
+    </div>
+    <div class="winControls">
+      <button id="winMin" class="winBtn" title="Minimize">&#8211;</button>
+      <button id="winMax" class="winBtn" title="Maximize">&#9633;</button>
+      <button id="winClose" class="winBtn close" title="Close">&times;</button>
+    </div>
+  </div>
+
+  <div id="headerToolbar">
+    <div class="pagerGroup">
+      <button id="btnPrevPage" class="navCircle left" title="Previous page"></button>
+      <button id="btnNextPage" class="navCircle right" title="Next page"></button>
+      <span id="pageLabel">Page 1 of 1</span>
+    </div>
+
+    <div class="rightHeaderGroup">
+      <button id="btnSidebarToggle" class="linkBtn">Hide Sidebar Dock</button>
+      <div class="searchBox">
+        <input id="searchInput" type="text" placeholder="Search gadgets" />
+        <button id="searchClear" class="hidden" title="Clear search">&times;</button>
+        <img src="gadget://app/chrome/rcdata_5004.png" class="searchIcon" alt="" />
+      </div>
+    </div>
+  </div>
+
+  <div id="gridViewport">
+    <div id="gadgetGrid"></div>
+    <div id="emptyMsg" class="hidden">No gadgets match your search.</div>
+  </div>
+
+  <div id="footerPanel">
+    <div class="footerTopBar">
+      <button id="btnDetailsToggle" class="detailsBtn" title="Show/Hide details"></button>
+      <span class="detailsLabel" id="detailsToggleLabel">Show details</span>
+      <span id="hintLabel">Double-click a gadget or drag it to add it to your desktop.</span>
+    </div>
+
+    <div id="detailsArea" class="collapsed">
+      <div class="detailsColLeft">
+        <div class="detailTitleRow">
+          <span id="detailName" class="detailName">Select a gadget</span>
+          <span id="detailVersion" class="detailVer"></span>
+        </div>
+        <div id="detailAuthor" class="detailMeta"></div>
+        <div id="detailCopyright" class="detailMeta"></div>
+        <div id="detailDesc" class="detailDesc"></div>
+      </div>
+      <div class="detailsColRight">
+        <button id="btnAddSelected" class="aeroActionBtn" disabled>Add to Desktop</button>
+        <button id="btnRestoreDefaults" class="footerLink">Restore desktop gadgets installed with Windows</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ctxMenu" class="hidden">
+    <div class="ctxItem" id="ctxAddDesktop">Add to Desktop</div>
+    <div class="ctxItem" id="ctxAddSidebar">Add to Sidebar</div>
+    <div class="ctxSep"></div>
+    <div class="ctxItem" id="ctxRemove">Remove from Gallery</div>
+  </div>
+
+  <script src="gallery.js"></script>
+</body>
+</html>

@@ -1,45 +1,19 @@
-# ==============================
-# Node
-# ==============================
-
+# Dependencies and build outputs
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-package-lock.json
-
-# ==============================
-# Electron build output
-# ==============================
-
+sidebar-app/node_modules/
+sidebar-app/dist/
 dist/
-build/
-out/
-*.blockmap
-
-# ==============================
-# OS files
-# ==============================
-
-.DS_Store
-Thumbs.db
-
-# ==============================
-# IDE
-# ==============================
-
-.vscode/
-.idea/
-
-# ==============================
-# Logs
-# ==============================
-
 *.log
 
-# ==============================
-# Temporary
-# ==============================
+# Original legacy Win32 PE binaries & runtime user caches (kept untouched locally)
+/sidebar.exe
+/sbdrop.dll
+/wlsrvc.dll
+/en-US/
+/Shared Gadgets/
+MCESidebarCtrl.dll
 
-*.tmp
-*.cache
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

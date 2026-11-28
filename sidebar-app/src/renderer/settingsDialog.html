@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gadget Options</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border: 1px solid #7f9db9;
+    font-family: "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, sans-serif;
+    font-size: 12px;
+    overflow: hidden;
+    user-select: none;
+  }
+  #titlebar {
+    height: 28px;
+    padding: 0 6px 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(180deg, #ddeaf7 0%, #bed4ec 52%, #abc6e5 100%);
+    border-bottom: 1px solid #96b0cf;
+    -webkit-app-region: drag;
+  }
+  #titleText {
+    font-size: 12px;
+    color: #0e2442;
+    font-weight: 500;
+  }
+  #btnTopClose {
+    width: 34px;
+    height: 19px;
+    border: 1px solid #9a2f22;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #e78a7f 0%, #cb4636 55%, #b52a19 100%);
+    color: #fff;
+    font-size: 13px;
+    line-height: 16px;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  #contentArea {
+    flex: 1;
+    padding: 10px 12px;
+    background: #ffffff;
+    overflow: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #settingsContentFrame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #ffffff;
+  }
+  #footer {
+    height: 42px;
+    padding: 0 12px;
+    background: #f0f0f0;
+    border-top: 1px solid #dfdfdf;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .dlgBtn {
+    min-width: 75px;
+    height: 23px;
+    padding: 0 12px;
+    border: 1px solid #707070;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #f2f2f2 0%, #ebebeb 50%, #dddddd 51%, #cfcfcf 100%);
+    color: #000;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .dlgBtn.primary {
+    border-color: #3c7fb1;
+    box-shadow: inset 0 0 0 1px #a6d7ff;
+  }
+  .dlgBtn:hover {
+    border-color: #3c7fb1;
+    background: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 50%, #bee6fd 51%, #a7d9f5 100%);
+  }
+</style>
+</head>
+<body>
+  <div id="titlebar">
+    <span id="titleText">Options</span>
+    <button id="btnTopClose" title="Close">&times;</button>
+  </div>
+  <div id="contentArea">
+    <iframe id="settingsContentFrame" name="settingsContentFrame" frameborder="0" scrolling="no"></iframe>
+  </div>
+  <div id="footer">
+    <button id="btnOk" class="dlgBtn primary">OK</button>
+    <button id="btnCancel" class="dlgBtn">Cancel</button>
+  </div>
+  <script>
+    (function initSettingsDialog() {
+      const api = window.__SETTINGS_HOST_API__;
+      const sp = new URLSearchParams(window.location.search);
+      const title = sp.get('title') || 'Options';
+      const src = sp.get('src') || '';
+      document.getElementById('titleText').textContent = title;
+      document.title = title;
+
+      const frame = document.getElementById('settingsContentFrame');
+      let lastW = 340;
+      let lastH = 260;
+
+      window.__updateSettingsDialogSize = function (contentW, contentH) {
+        const w = Math.max(280, Math.round(contentW) + 28);
+        const h = Math.max(130, Math.round(contentH) + 94);
+        frame.style.width = `${Math.round(contentW)}px`;
+        frame.style.height = `${Math.round(contentH)}px`;
+        if (w !== lastW || h !== lastH) {
+          lastW = w;
+          lastH = h;
+          if (api) api.resizeDialog(w, h);
+        }
+      };
+
+      function attemptClose(actionCode) {
+        const openerWin = window.opener;
+        let canceled = false;
+        if (openerWin && typeof openerWin.__fireSettingsClosing === 'function') {
+          canceled = Boolean(openerWin.__fireSettingsClosing(actionCode));
+        }
+        if (canceled) return;
+        if (openerWin && typeof openerWin.__fireSettingsClosed === 'function') {
+          openerWin.__fireSettingsClosed(actionCode);
+        }
+        window.close();
+      }
+
+      document.getElementById('btnOk').addEventListener('click', () => attemptClose(0));
+      document.getElementById('btnCancel').addEventListener('click', () => attemptClose(1));
+      document.getElementById('btnTopClose').addEventListener('click', () => attemptClose(1));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') attemptClose(1);
+        if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+          attemptClose(0);
+        }
+      });
+
+      if (src) {
+        frame.src = src;
+      }
+    })();
+  </script>
+</body>
+</html>
