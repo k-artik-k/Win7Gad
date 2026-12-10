@@ -1,84 +1,80 @@
-# ⚙️ How It Works
+# ⚙️ How It Works & Native Architecture
 
-Win7Gad v2 acts as a drop-in **cross-platform host compatibility layer** around the untouched original Windows 7 `.Gadget` packages inside modern Electron + Chromium.
+**Win7 Sidebar v3** is a single-binary pure Rust Windows application built directly over Microsoft Win32, COM, WinRT, Direct2D, DirectWrite, and WinHTTP APIs (`windows` crate 0.58). Zero browser engines or HTML/CSS/JS runtimes exist anywhere.
 
 ```mermaid
-flowchart LR
-  subgraph Original["Untouched Original Assets"]
-    G["Gadgets/*.Gadget (UTF-16LE HTML/JS/CSS + PNG)"]
-    INI["settings.ini Layout"]
+flowchart TB
+  subgraph UI["Win32 Windowing & Aero Surface Layer (Main UI Thread)"]
+    COORD["Win7SidebarCoordWnd (Tray, Clipboard Listener, Smart Scheduler)"]
+    RAIL["SidebarWindow (Dock Rail + Page Switcher)"]
+    HOST["GadgetHost (20 Layered Per-Monitor V2 HWNDs + Hover Chrome)"]
+    FLYOUT["FlyoutHost (Positioned Aero Detail Popup)"]
+    DLG["Native Win32 Gallery & Dynamic Options Dialogs"]
   end
 
-  subgraph Main["Electron Main Process"]
-    PROTO["gadget:// & gimage:// Protocol Proxy"]
-    SYS["SystemServices (CPU/RAM/Time/Shell)"]
-    WEB["WebAndMediaServices (Open-Meteo, FX, RSS)"]
-    WM["WindowManager (Rail, Host, Flyouts, Options)"]
+  subgraph GFX["Direct2D / DirectWrite Pipeline"]
+    DIB["32-bit Top-Down Premultiplied ARGB DIBSection"]
+    D2D["ID2D1DCRenderTarget + DirectWrite Segoe UI"]
+    ULW["UpdateLayeredWindow(ULW_ALPHA)"]
+    ASSETS["307 Embedded Win7 PNG & ICO Assets (include_bytes!)"]
   end
 
-  subgraph Preload["Renderer Preload Compatibility Layer"]
-    IE["IE5 / Trident Quirks Shims & <g:*> Elements"]
-    OBJ["window.System.* & ActiveXObject Bridges"]
+  subgraph OS["Native Windows 10/11 ServiceHub (Worker Thread)"]
+    SYS["GetSystemTimes, GlobalMemoryStatusEx, K32GetPerformanceInfo, GetLogicalDriveStringsW, GetSystemPowerStatus"]
+    NET["GetIfTable2 + GetIpAddrTable + wlanapi.dll (WlanQueryInterface)"]
+    MEDIA["WASAPI IAudioEndpointVolume + WinRT SMTC Media Controls"]
+    WEB["WinHTTP HTTPS + Open-Meteo Forecast API + quick-xml RSS/Atom"]
   end
 
-  G --> PROTO
-  INI --> WM
-  PROTO --> IE
-  SYS --> OBJ
-  WEB --> OBJ
-  IE --> WM
-  OBJ --> WM
+  OS -->|Snapshot + WM_APP_SERVICE_TICK| COORD
+  COORD --> RAIL
+  COORD --> HOST
+  COORD --> FLYOUT
+  COORD --> DLG
+  HOST --> D2D
+  ASSETS --> DIB
+  DIB --> D2D --> ULW
 ```
 
 ---
 
-## 1. Custom Protocol Pipeline (`gadget://` & `gimage://`)
+## 1. Per-Pixel Alpha Glass Rendering (`UpdateLayeredWindow` + Direct2D)
 
-Instead of modifying original files on disk, Chromium requests every gadget resource through [`protocol.js`](../sidebar-app/src/main/protocol.js):
+Every Sidebar rail, gadget card, and flyout window uses `WS_EX_LAYERED | WS_EX_TOOLWINDOW`:
 
-- **UTF-16LE/BE → UTF-8 Transcoding**: Automatically detects BOMs (`FF FE`, `FE FF`, `EF BB BF`) and null-byte patterns in original 2009 gadget files and serves valid UTF-8 to Blink.
-- **Cross-Platform Case-Insensitive Resolution**: On Windows NTFS, `Weather.html` vs `weather.html` and `Images/` vs `images/` work automatically; on Linux (`ext4`) and case-sensitive macOS APFS, `resolveCaseInsensitivePath()` walks directory entries case-insensitively with path-traversal protection.
-- **IE Quirks Normalization**:
-  - Preserves absence of `<!DOCTYPE>` so Chromium renders in **Quirks Mode** (`box-sizing: border-box`, inline `<q>`/`<var>` sizing).
-  - Expands self-closing `<g:image />`, `<g:text />`, and `<g:background />` tags so Chromium's HTML5 parser builds sibling nodes instead of nesting hands inside each other.
-  - Converts `<script for="factory"> function factory::StatusChanged(...)` blocks into event hooks.
-  - Base64-captures `<XML id="...">` data islands (`Calendar.Gadget`) before HTML lowercasing can lose attributes.
-  - Fixes bare numeric multi-value CSS rules like `padding: 9 0 6 0;` and static `filter: alpha(opacity=0)` rules.
-  - Hides IE's accessibility `<textarea style="z-index:-2">` layers (`CPU.Gadget`) that only worked behind layered DIB windows.
-- **On-the-Fly Thumbnail Resizing (`gimage:///`)**: Decodes `gimage:///<path>?width=W&height=H` URLs (`SlideShow.Gadget`, `MediaCenter.Gadget`) and resizes images cleanly while preserving aspect ratio via Electron `nativeImage`.
+1. `LayeredSurface` (`src/win32/layered_window.rs`) creates a 32-bit top-down `BI_RGB` DIBSection (`CreateDIBSection`) paired with a Direct2D `ID2D1DCRenderTarget` via `BindDC`.
+2. Embedded original Win7 assets (`src/assets.rs`) are decoded once into premultiplied BGRA buffers and uploaded lazily per render target into GPU/D2D `ID2D1Bitmap` caches.
+3. [`Canvas`](../src/gadgets/canvas.rs) draws Vista/7 layered gradients, top specular reflections, inner highlight bevels, rotated analog clock/CPU needles (`Matrix3x2`), PerfMon sparklines, and **DirectWrite `Segoe UI`** text with subtle dark-mode drop shadows.
+4. `UpdateLayeredWindow` with `AC_SRC_ALPHA` commits the 32-bit premultiplied buffer directly to the Desktop Window Manager (DWM) — giving flicker-free transparency, clean per-gadget opacity (`20%`–`100%`), and sharp 3px Aero rims.
 
 ---
 
-## 2. Preload Compatibility & Scripting Object Model
+## 2. Windows 10 & Windows 11 Desktop Layer Integration
 
-[`gadgetPreload.js`](../sidebar-app/src/preload/gadgetPreload.js) injects the full Windows Sidebar Scripting Object Model directly into each gadget frame before any page scripts run:
+Windows 11 24H2 changed `Progman` / `WorkerW` composition with `WS_EX_NOREDIRECTIONBITMAP`, which breaks legacy Win7 child-parented layered HWNDs if `SetParent` is used on `WorkerW`.
 
-- **`window.System.*`**:
-  - `System.Gadget`: lifecycle hooks (`onDock`, `onUndock`, `onShowSettings`, `onSettingsClosing` with `event.cancel`, `onSettingsClosed`), persistent per-instance `Settings`, `Flyout`, and `Sidebar.dockSide`.
-  - `System.Machine`: real cross-platform CPU core usage % (sampled via `os.cpus()` deltas), available/total RAM MB (`os.freemem()`, `/proc/meminfo` on Linux, `vm_stat` on macOS), and battery/AC `PowerStatus`.
-  - `System.Time`: 55 Win32 `TIME_ZONE_INFORMATION` zones with proper Win32 bias sign (`UTC = local + Bias`), IANA zone mapping, and DST-accurate `getLocalTime(tz)`.
-  - `System.Shell`: OS known folders (`Pictures`, `Videos`, `Music`, `Documents`), directory listing, native OS `chooseFolder`/`chooseFile` dialogs, and `execute()`.
-- **IE5 / MSHTML Quirks Shims**:
-  - Maps Chromium `MouseEvent.button` (`0/1/2`) to IE bitmask values (`1/4/2`), tracks global `window.event`, aliases `fromElement`/`toElement`, and polyfills `attachEvent`/`detachEvent`/`fireEvent`.
-  - Bridges `runtimeStyle` (`posLeft`, `posTop`, `posWidth`, `posHeight`), bare numeric CSS setters (`style.left = 56`), `style.styleFloat`, and `document.createElement('<table ...>')`.
-  - Mirrors static expando attributes (`divType`, `d`, `m`, `index`) onto JS properties, restores JScript `Date.prototype.getYear()` behavior (`2026` instead of `126`), wraps callable collections (`getElementsByTagName("HTML")(0)`, `options(i)`), provides `img.disabled` support, and polyfills `VBScript` date/locale helpers.
-  - Implements `<g:background>`, `<g:image>` (`Rotation`, `addShadow`, `addGlow`), `<g:text>`, and `.filters` (`alpha`, `RevealTrans`, `DXImageTransform` CSS transitions).
+Instead, [`desktop_layer.rs`](../src/win32/desktop_layer.rs) cleanly supports three explicit per-gadget modes:
+
+- **Always on Top**: `HWND_TOPMOST` with no owner.
+- **Normal Layer**: Standard Z-order participating alongside normal windows.
+- **Desktop Layer**: Links `GWLP_HWNDPARENT` cleanly to `FindWindowW("Progman", None)` and clamps `WM_WINDOWPOSCHANGING` (`hwndInsertAfter = HWND_BOTTOM`), keeping gadgets visible right above the wallpaper (even across `Win+D`) while remaining behind normal application windows!
 
 ---
 
-## 3. Window Hosting, Flyouts & Settings Windows
+## 3. Modular `Gadget` Trait & Selective Service Scheduling
 
-Each active gadget instance runs inside a frameless transparent window ([`gadgetHost.html`](../sidebar-app/src/renderer/gadgetHost.html)) carrying an `<iframe name="gadgetFrame">` and the Aero hover pill (`Close`, `Detach/Attach`, `Options`, `Drag`).
+Every gadget implements a single self-contained trait (`src/gadgets/mod.rs`) specifying:
 
-Because Flyout popups and Options dialogs are launched via same-origin `window.open()` (`setWindowOpenHandler`), `flyout.html` and `settings.html` execute in the **exact same renderer process** as the gadget (`window.opener === mainGadgetWin`). That preserves synchronous cross-window MSHTML references like `System.Gadget.document.parentWindow` without broken IPC serialization.
+- `default_size()` & `expanded_size()` (for Normal vs Expanded toggle)
+- `service_needs()` (`sys`, `disks`, `battery`, `net`, `wifi`, `audio`, `media`)
+- `tick_interval_ms()` (`100ms` while stopwatch runs vs `60,000ms` idle for static Sticky Notes!)
+- `settings_schema()` (auto-generates native Win32 Options dialogs with Textboxes, Dropdowns, Checkboxes, Numeric ranges, and `IFileOpenDialog` folder pickers)
+- `render()` & `render_flyout()` + interactive `on_mouse_*`, `on_char`, `on_mouse_wheel` returning typed `GadgetAction` commands.
+
+The central [`ServiceHub`](../src/services/mod.rs) builds the **union of `ServiceNeeds`** across currently active gadgets, so collectors (like WASAPI Audio, Native Wi-Fi WLAN scans, Disk enumeration, or `GetIfTable2` NIC stats) never wake up when no gadget using them is open.
 
 ---
 
-## 4. Modern Web & Media Backends (`ActiveXObject` Bridges)
+## 4. Persistence & Self-Contained Binary
 
-[`wlServices.js`](../sidebar-app/src/main/wlServices.js) replaces legacy COM/ActiveX providers cleanly:
-
-- **`wlsrvc.WLServices` (`weather`)**: Queries **Open-Meteo Forecast & Geocoding APIs**, resolves IP auto-location, supports city disambiguation search, caches responses on disk (`RetCode = 1507` offline fallback), and maps WMO weather codes + day/night state onto all **47 classic Weather icons**.
-- **`wlsrvc.WLServices` (`Currency`)**: Fetches live FX exchange rates (`open.er-api.com`) with 12-hour persistent disk cache, static fallback table, `Convert()`, and normalized sorting via `LCMapName()`.
-- **`Microsoft.FeedsManager`**: Pre-syncs and parses RSS/Atom XML feeds (`BBC News - World`, `NASA Breaking News`, `Hacker News`, `NPR Top Stories`) with persistent per-item read/unread tracking, headline pagination, and click-to-open Flyout reader.
-- **`MediaCenterSidebarGadget.Controller`**: Scans local user `Videos`/`Pictures` libraries alongside built-in showcase channels and opens files natively or inside [`mediaViewer.html`](../sidebar-app/src/renderer/mediaViewer.html).
+All user layout, dock side, active monitor, appearance theme (`Dark` / `Light`), startup toggle (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), and per-instance gadget settings persist automatically to `%APPDATA%\Win7SidebarRust\config.json`.

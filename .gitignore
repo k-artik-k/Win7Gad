@@ -1,16 +1,19 @@
-# Dependencies and build outputs
-node_modules/
-sidebar-app/node_modules/
-sidebar-app/dist/
-dist/
+# Rust build artifacts & verification output
+target/
+verify_renders/
 *.log
 
-# Original legacy Win32 PE binaries & runtime user caches (kept untouched locally)
+# Legacy Electron / original Win7 PE binaries & caches (preserved on v1/v2 branches, kept locally)
+sidebar-app/
+node_modules/
+dist/
 /sidebar.exe
 /sbdrop.dll
 /wlsrvc.dll
 /en-US/
+/Gadgets/
 /Shared Gadgets/
+/settings.ini
 MCESidebarCtrl.dll
 
 # OS files

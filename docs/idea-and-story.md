@@ -1,31 +1,38 @@
 # 💡 Idea & Story
 
-## Where It Started: Win7Gad v1 (February 2026)
+## Why Recreate Windows 7 Gadgets Again — This Time in Native Rust?
 
-Nine months ago, **Win7Gad v1** started out of pure nostalgia for Windows 7's desktop gadgets — those tiny floating pieces of glossy glass that gave a desktop character without getting in the way.
+Windows Vista and Windows 7 Desktop Gadgets had a special warmth: frosted Aero Glass frames, fine specular highlights, brushed steel dials, and calm glanceable utility that sat comfortably on your wallpaper without begging for attention.
 
-In **v1**, we recreated **three gadgets from scratch** in Electron (`Clock`, `Calendar`, and `Picture Puzzle`) alongside a glass sidebar dock and NSIS installer. That original hand-built milestone is preserved verbatim on the **[`v1` branch](https://github.com/k-artik-k/Win7Gad/tree/v1)** and **[`v1.0.0` release](https://github.com/k-artik-k/Win7Gad/releases/tag/v1.0.0)**.
+This project evolved across **three distinct chapters**:
 
----
-
-## Why Original Windows 7 `sidebar.exe` Broke
-
-When trying to run the original 2009 Windows 7 `sidebar.exe` on **Windows 11** (or bring it to **macOS** and **Linux**), several architectural walls stood in the way:
-
-1. **Retired Web Services** — Weather (`weather.service.msn.com`), Currency (`money.service.msn.com`), and live gallery metadata pointed at decommissioned 2009 MSN/Windows Live endpoints inside `wlsrvc.dll`.
-2. **Removed MSHTML / Trident Quirks Engine & ActiveX** — Original gadgets rely on Internet Explorer Quirks Mode (`VBScript`, `<XML>` data islands, `ActiveXObject`, `DXImageTransform.Microsoft.*`, `<script for="obj">`, `<g:background>` / `<g:image>` / `<g:text>`, `navigator.userLanguage`, and `event.button === 1`).
-3. **32-bit Win32 + Aero DWM Coupling** — `sidebar.exe` is a 32-bit x86 binary tightly wired into Win32 Registry overrides, IE Feeds (`Microsoft.FeedsManager`), COM TypeLibs, and Aero Glass DWM APIs.
-4. **Windows-Only Paths & UTF-16LE Assets** — Every gadget `.html` and `.js` file is encoded in **UTF-16LE**, and code references asset directories with mixed casing (e.g., `Images/in_sidebar/` vs `images/in_sidebar/` or `js/Main.js` vs `js/main.js`), which silently breaks on case-sensitive macOS/Linux filesystems.
+1. **[Win7Gad v1 (Feb 2026)](https://github.com/k-artik-k/Win7Gad/tree/v1)** — Our original nostalgic prototype built in Electron with 3 hand-crafted gadgets (`Clock`, `Calendar`, and `Picture Puzzle`) and a glass sidebar dock.
+2. **[Win7Gad v2 (Electron Preservation Runtime)](https://github.com/k-artik-k/Win7Gad/tree/v2)** — Reverse-engineered Microsoft's original 2009 `sidebar.exe` and `Gadgets/` packages so all 9 classic HTML/JS gadgets worked across Windows, macOS, and Linux.
+3. **Win7Gad v3 (Current `main` — 100% Pure Rust Native)** — Rebuilt **from scratch in pure Rust + Win32 + Direct2D**, throwing out Electron, Chromium, WebView2, HTML, CSS, and JavaScript completely.
 
 ---
 
-## The Win7Gad v2 Idea: Preservation Instead of Rewrite
+## Why Go 100% Native on Windows 10 & 11?
 
-Instead of manually re-coding 9 gadgets pixel by pixel and losing micro-behaviors (like Calendar's paper curl flip, Clock's 8 skins and 56 sorted timezones, Currency's dynamic multi-row resize card, or Weather's 47 sky states + moon phases):
+Shipping a tiny desktop clock and CPU meter inside a ~150 MB Chromium bundle with multiple renderer processes always felt slightly backwards compared to the original lean C++/GDI+ Windows Sidebar experience.
 
-> **Build a faithful cross-platform Windows Sidebar Host & Compatibility Runtime in Electron, and run the actual original 2009 Microsoft gadget HTML/CSS/JS/PNG packages untouched.**
+Going pure Rust native delivers:
 
-Result:
-- All **9 original gadgets** run faithfully with their real assets intact.
-- Original extracted `sidebar.exe` UI sprites power the Gallery, hover toolbar, context menu, and Sidebar rail.
-- Every retired external dependency (`wlsrvc.dll`, `Microsoft.FeedsManager`, `System.Machine`, `System.Time`, `MCESidebarCtrl.dll`) is cleanly backed by modern cross-platform Electron/Node APIs and live free APIs — working identically on **Windows 11, macOS, and Linux**.
+| Metric | Electron v2 Runtime | Rust Native v3 |
+| :--- | :--- | :--- |
+| **Distributable binary** | ~100+ MB bundle + ASAR + Chromium | **3.69 MB single `Win7Sidebar.exe`** |
+| **Live memory footprint** | ~280–420 MB across GPU + renderer processes | **~45 MB total Working Set** |
+| **Idle CPU usage** | Chromium Compositor wakeups | **Smart per-gadget scheduler (~0% idle)** |
+| **OS telemetry fidelity** | Approximate Node `os` polling | **Direct Win32 `GetSystemTimes`, WASAPI, `wlanapi.dll`, WinRT SMTC, `GetIfTable2`** |
+| **Asset portability** | Loose folders + external DLL/font quirks | **307 original PNGs & ICO compiled right inside `.exe`** |
+
+---
+
+## Design Philosophy: Aero, Not Modern Web Cards
+
+Instead of soft oversized pill cards and generic Tailwind UI gradients, every surface follows Vista / Windows 7 proportions:
+
+- **Crisp 3–4px corners** with a 1px dark outer rim and 1px inner specular highlight bevel.
+- **Vertical glass gradient** with a top specular sheen band (`glass_shine_top` → `glass_shine_mid`).
+- **Original Win7 bitmaps preserved**: All 8 clock dial & hand textures, both dual-dial CPU/RAM chrome gauges & glass reflections, Calendar orange tear-off sheets, 47 Weather sky scenes & icons, and Sidebar toolbar hover buttons (`chrome_close`, `chrome_options`, `chrome_drag`, `chrome_dock`, `chrome_undock`).
+- **Both themes included**: **Aero Dark Glass** and **Aero Light Frosted**.
