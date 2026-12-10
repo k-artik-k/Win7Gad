@@ -25,8 +25,9 @@ use crate::services::clipboard::{
     read_clipboard_text, register_clipboard_listener, unregister_clipboard_listener,
     write_clipboard_text,
 };
+use crate::services::http::is_safe_http_url;
 use crate::services::media::{media_next, media_play_pause, media_prev};
-use crate::services::{ServiceHub, ServiceNeeds, WM_APP_SERVICE_TICK};
+use crate::services::{ServiceHub, ServiceNeeds, ServiceSnapshot, WM_APP_SERVICE_TICK};
 use crate::sidebar::{drain_sidebar_events, SidebarEvent, SidebarWindow};
 use crate::theme::AppearanceTheme;
 use crate::win32::autostart::set_autostart;
@@ -35,9 +36,10 @@ use crate::win32::context_menu::{
 };
 use crate::win32::desktop_layer::bring_to_front_temporarily;
 use crate::win32::dialogs::{
-    show_gallery_window, show_options_dialog, take_pending_gallery_add, take_pending_options_save,
-    WM_APP_GALLERY_ADD, WM_APP_GALLERY_TOGGLE_AUTOSTART, WM_APP_GALLERY_TOGGLE_SIDE,
-    WM_APP_GALLERY_TOGGLE_THEME, WM_APP_GALLERY_TOGGLE_TOPMOST, WM_APP_OPTIONS_APPLIED,
+    show_gallery_window, show_options_dialog, sync_gallery_if_open, take_pending_gallery_add,
+    take_pending_options_save, WM_APP_GALLERY_ADD, WM_APP_GALLERY_TOGGLE_AUTOSTART,
+    WM_APP_GALLERY_TOGGLE_SIDE, WM_APP_GALLERY_TOGGLE_THEME, WM_APP_GALLERY_TOGGLE_TOPMOST,
+    WM_APP_OPTIONS_APPLIED,
 };
 use crate::win32::dpi::{scale_dip_to_px, scale_px_to_dip};
 use crate::win32::layered_window::LayeredSurface;
@@ -146,10 +148,6 @@ impl AppState {
         };
 
         register_clipboard_listener(coord_hwnd);
-        if let Some(init_clip) = read_clipboard_text(coord_hwnd) {
-            // Seed current clipboard cleanly
-            std::mem::drop(init_clip);
-        }
 
         let hub = ServiceHub::start(coord_hwnd);
         let sidebar = SidebarWindow::create(&config);
@@ -201,6 +199,14 @@ impl AppState {
                 st.save_config();
             }
         });
+    }
+
+    pub fn snapshot_clone(&self) -> ServiceSnapshot {
+        self.hub
+            .snapshot
+            .read()
+            .map(|s| s.clone())
+            .unwrap_or_default()
     }
 
     pub fn sync_service_needs(&self) {
@@ -297,7 +303,7 @@ impl AppState {
         }
 
         self.sidebar.render(&self.config, self.total_pages);
-        let snap = self.hub.snapshot.read().unwrap().clone();
+        let snap = self.snapshot_clone();
         for h in &mut self.hosts {
             if h.dirty {
                 h.render(&self.config, &snap);
@@ -306,7 +312,7 @@ impl AppState {
     }
 
     pub fn render_dirty_hosts(&mut self) {
-        let snap = self.hub.snapshot.read().unwrap().clone();
+        let snap = self.snapshot_clone();
         for h in &mut self.hosts {
             if h.dirty {
                 h.render(&self.config, &snap);
@@ -377,7 +383,7 @@ impl AppState {
         }
 
         let now = Instant::now();
-        let snap = self.hub.snapshot.read().unwrap().clone();
+        let snap = self.snapshot_clone();
         let mut actions: Vec<(usize, GadgetAction)> = Vec::new();
         for (i, h) in self.hosts.iter_mut().enumerate() {
             if h.next_tick_at <= now {
@@ -422,15 +428,17 @@ impl AppState {
                 self.flyout.close();
             }
             GadgetAction::OpenUrl(url) => {
-                unsafe {
-                    let _ = ShellExecuteW(
-                        None,
-                        w!("open"),
-                        &HSTRING::from(&url),
-                        None,
-                        None,
-                        SW_SHOWNORMAL,
-                    );
+                if is_safe_http_url(&url) {
+                    unsafe {
+                        let _ = ShellExecuteW(
+                            None,
+                            w!("open"),
+                            &HSTRING::from(url.trim()),
+                            None,
+                            None,
+                            SW_SHOWNORMAL,
+                        );
+                    }
                 }
             }
             GadgetAction::CopyToClipboard(text) => {
@@ -744,8 +752,8 @@ impl AppState {
     }
 }
 
-fn show_gallery_sync(_config: &AppConfig) {
-    // Re-open or refresh only if already shown by user interaction
+fn show_gallery_sync(config: &AppConfig) {
+    sync_gallery_if_open(config);
 }
 
 pub fn on_sidebar_mouse_move(px_x: i32, px_y: i32) {
@@ -939,7 +947,7 @@ pub fn on_gadget_mouse_down(hwnd: HWND, btn: MouseBtn, px_x: i32, px_y: i32) {
 
         let w = st.hosts[idx].cfg.width;
         let h_dip = st.hosts[idx].cfg.height;
-        let snap = st.hub.snapshot.read().unwrap().clone();
+        let snap = st.snapshot_clone();
         let act = st.hosts[idx]
             .gadget
             .on_mouse_down(MousePoint { x, y }, btn, w, h_dip, &snap);
@@ -1046,7 +1054,7 @@ pub fn on_gadget_char(hwnd: HWND, ch: char) {
         };
         let act = st.hosts[idx].gadget.on_char(ch);
         if act != GadgetAction::None {
-            let snap = st.hub.snapshot.read().unwrap().clone();
+            let snap = st.snapshot_clone();
             st.apply_gadget_action(idx, act, &snap);
             st.render_dirty_hosts();
         }
@@ -1060,7 +1068,7 @@ pub fn on_gadget_key_down(hwnd: HWND, vk: u32) {
         };
         let act = st.hosts[idx].gadget.on_key_down(vk);
         if act != GadgetAction::None {
-            let snap = st.hub.snapshot.read().unwrap().clone();
+            let snap = st.snapshot_clone();
             st.apply_gadget_action(idx, act, &snap);
             st.render_dirty_hosts();
         }
@@ -1085,7 +1093,7 @@ pub fn on_flyout_click(px_x: i32, px_y: i32) {
         let y = scale_px_to_dip(px_y, st.flyout.dpi);
         let fw = st.flyout.width_dip;
         let fh = st.flyout.height_dip;
-        let snap = st.hub.snapshot.read().unwrap().clone();
+        let snap = st.snapshot_clone();
         let act = st.hosts[idx]
             .gadget
             .on_flyout_click(MousePoint { x, y }, fw, fh, &snap);

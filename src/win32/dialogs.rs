@@ -192,6 +192,16 @@ pub fn take_pending_gallery_add() -> Option<String> {
     PENDING_GALLERY_ADD.with(|c| c.borrow_mut().take())
 }
 
+pub fn sync_gallery_if_open(config: &AppConfig) {
+    if let Some(ptr) = GALLERY_PTR.with(|c| *c.borrow()) {
+        unsafe {
+            let st = &mut *ptr;
+            st.sync_config(config);
+            let _ = InvalidateRect(st.grid_hwnd, None, false);
+        }
+    }
+}
+
 static GALLERY_CLASSES: OnceLock<()> = OnceLock::new();
 
 pub fn show_gallery_window(
@@ -841,8 +851,8 @@ unsafe extern "system" fn gallery_wnd_proc(
                 }
                 IDC_GAL_SEARCH if code == windows::Win32::UI::WindowsAndMessaging::EN_CHANGE => {
                     if let Ok(h) = GetDlgItem(hwnd, IDC_GAL_SEARCH) {
-                        let len = GetWindowTextLengthW(h);
-                        let mut buf = vec![0u16; (len + 1) as usize];
+                        let len = GetWindowTextLengthW(h).max(0) as usize;
+                        let mut buf = vec![0u16; len + 1];
                         let n = GetWindowTextW(h, &mut buf) as usize;
                         st.search = String::from_utf16_lossy(&buf[..n]);
                         st.rebuild_filter();
@@ -874,9 +884,13 @@ unsafe extern "system" fn gallery_wnd_proc(
         }
         WM_DESTROY => {
             let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut GalleryState;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             if !ptr.is_null() {
                 GALLERY_PTR.with(|c| *c.borrow_mut() = None);
                 let boxed = Box::from_raw(ptr);
+                if !boxed.grid_hwnd.0.is_null() {
+                    SetWindowLongPtrW(boxed.grid_hwnd, GWLP_USERDATA, 0);
+                }
                 let _ = DeleteObject(boxed.font);
                 let _ = DeleteObject(boxed.font_bold);
             }
@@ -1344,9 +1358,9 @@ unsafe extern "system" fn options_wnd_proc(
             if ptr.is_null() {
                 return DefWindowProcW(hwnd, msg, wparam, lparam);
             }
-            let st = &mut *ptr;
             let id = (wparam.0 & 0xFFFF) as i32;
-            if id >= IDC_OPT_BASE_BROWSE && id < IDC_OPT_BASE_BROWSE + (st.fields.len() as i32) {
+            let field_count = (*ptr).fields.len() as i32;
+            if id >= IDC_OPT_BASE_BROWSE && id < IDC_OPT_BASE_BROWSE + field_count {
                 let idx = id - IDC_OPT_BASE_BROWSE;
                 if let Some(folder) = pick_folder_dialog(hwnd) {
                     if let Ok(ed) = GetDlgItem(hwnd, IDC_OPT_BASE_CTRL + idx) {
@@ -1356,50 +1370,57 @@ unsafe extern "system" fn options_wnd_proc(
                 return LRESULT(0);
             }
             if id == IDC_OPT_OK {
+                let owner_hwnd;
+                let instance_id;
                 let mut map = HashMap::new();
-                for (i, field) in st.fields.iter().enumerate() {
-                    let Ok(ctrl) = GetDlgItem(hwnd, IDC_OPT_BASE_CTRL + i as i32) else {
-                        continue;
-                    };
-                    match &field.kind {
-                        SettingKind::Text { .. } | SettingKind::FolderPath => {
-                            let len = GetWindowTextLengthW(ctrl);
-                            let mut buf = vec![0u16; (len + 1) as usize];
-                            let n = GetWindowTextW(ctrl, &mut buf) as usize;
-                            let txt = String::from_utf16_lossy(&buf[..n]);
-                            map.insert(field.key.clone(), serde_json::Value::String(txt));
-                        }
-                        SettingKind::Select { options } => {
-                            let idx = SendMessageW(ctrl, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
-                            if idx >= 0 && (idx as usize) < options.len() {
-                                map.insert(
-                                    field.key.clone(),
-                                    serde_json::Value::String(options[idx as usize].0.clone()),
-                                );
+                {
+                    let st = &*ptr;
+                    owner_hwnd = st.owner_hwnd;
+                    instance_id = st.instance_id.clone();
+                    for (i, field) in st.fields.iter().enumerate() {
+                        let Ok(ctrl) = GetDlgItem(hwnd, IDC_OPT_BASE_CTRL + i as i32) else {
+                            continue;
+                        };
+                        match &field.kind {
+                            SettingKind::Text { .. } | SettingKind::FolderPath => {
+                                let len = GetWindowTextLengthW(ctrl).max(0) as usize;
+                                let mut buf = vec![0u16; len + 1];
+                                let n = GetWindowTextW(ctrl, &mut buf) as usize;
+                                let txt = String::from_utf16_lossy(&buf[..n]);
+                                map.insert(field.key.clone(), serde_json::Value::String(txt));
                             }
-                        }
-                        SettingKind::Bool => {
-                            let chk = SendMessageW(ctrl, BM_GETCHECK, WPARAM(0), LPARAM(0)).0;
-                            map.insert(field.key.clone(), serde_json::Value::Bool(chk == 1));
-                        }
-                        SettingKind::IntRange { min, max } => {
-                            let len = GetWindowTextLengthW(ctrl);
-                            let mut buf = vec![0u16; (len + 1) as usize];
-                            let n = GetWindowTextW(ctrl, &mut buf) as usize;
-                            let txt = String::from_utf16_lossy(&buf[..n]);
-                            if let Ok(parsed) = txt.trim().parse::<i32>() {
-                                map.insert(
-                                    field.key.clone(),
-                                    serde_json::Value::Number((parsed.clamp(*min, *max)).into()),
-                                );
+                            SettingKind::Select { options } => {
+                                let idx = SendMessageW(ctrl, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                                if idx >= 0 && (idx as usize) < options.len() {
+                                    map.insert(
+                                        field.key.clone(),
+                                        serde_json::Value::String(options[idx as usize].0.clone()),
+                                    );
+                                }
+                            }
+                            SettingKind::Bool => {
+                                let chk = SendMessageW(ctrl, BM_GETCHECK, WPARAM(0), LPARAM(0)).0;
+                                map.insert(field.key.clone(), serde_json::Value::Bool(chk == 1));
+                            }
+                            SettingKind::IntRange { min, max } => {
+                                let len = GetWindowTextLengthW(ctrl).max(0) as usize;
+                                let mut buf = vec![0u16; len + 1];
+                                let n = GetWindowTextW(ctrl, &mut buf) as usize;
+                                let txt = String::from_utf16_lossy(&buf[..n]);
+                                if let Ok(parsed) = txt.trim().parse::<i32>() {
+                                    map.insert(
+                                        field.key.clone(),
+                                        serde_json::Value::Number((parsed.clamp(*min, *max)).into()),
+                                    );
+                                }
                             }
                         }
                     }
                 }
                 PENDING_OPTIONS_SAVE.with(|c| {
-                    *c.borrow_mut() = Some((st.instance_id.clone(), map));
+                    *c.borrow_mut() = Some((instance_id, map));
                 });
-                let _ = PostMessageW(st.owner_hwnd, WM_APP_OPTIONS_APPLIED, WPARAM(0), LPARAM(0));
+                let _ = PostMessageW(owner_hwnd, WM_APP_OPTIONS_APPLIED, WPARAM(0), LPARAM(0));
                 let _ = DestroyWindow(hwnd);
                 return LRESULT(0);
             }
@@ -1415,6 +1436,7 @@ unsafe extern "system" fn options_wnd_proc(
         }
         WM_DESTROY => {
             let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut OptionsState;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             if !ptr.is_null() {
                 let boxed = Box::from_raw(ptr);
                 let _ = DeleteObject(boxed.font);

@@ -77,8 +77,8 @@ impl Default for AppConfig {
                     dock_order: 0,
                     x: 100,
                     y: 40,
-                    width: 132.0,
-                    height: 132.0,
+                    width: 146.0,
+                    height: 146.0,
                     opacity: 100,
                     z_order: ZOrderMode::Normal,
                     settings: HashMap::new(),
@@ -89,9 +89,9 @@ impl Default for AppConfig {
                     docked: true,
                     dock_order: 1,
                     x: 100,
-                    y: 190,
-                    width: 132.0,
-                    height: 140.0,
+                    y: 196,
+                    width: 146.0,
+                    height: 166.0,
                     opacity: 100,
                     z_order: ZOrderMode::Normal,
                     settings: HashMap::new(),
@@ -102,9 +102,9 @@ impl Default for AppConfig {
                     docked: true,
                     dock_order: 2,
                     x: 100,
-                    y: 344,
-                    width: 132.0,
-                    height: 76.0,
+                    y: 370,
+                    width: 146.0,
+                    height: 124.0,
                     opacity: 100,
                     z_order: ZOrderMode::Normal,
                     settings: HashMap::new(),
@@ -115,9 +115,9 @@ impl Default for AppConfig {
                     docked: true,
                     dock_order: 3,
                     x: 100,
-                    y: 432,
-                    width: 132.0,
-                    height: 104.0,
+                    y: 502,
+                    width: 146.0,
+                    height: 154.0,
                     opacity: 100,
                     z_order: ZOrderMode::Normal,
                     settings: HashMap::new(),
@@ -150,6 +150,16 @@ impl AppConfig {
                 }
                 for inst in &mut cfg.instances {
                     inst.opacity = inst.opacity.clamp(20, 100);
+                    inst.width = if inst.width.is_finite() {
+                        inst.width.clamp(80.0, 520.0)
+                    } else {
+                        146.0
+                    };
+                    inst.height = if inst.height.is_finite() {
+                        inst.height.clamp(60.0, 520.0)
+                    } else {
+                        146.0
+                    };
                 }
                 return cfg;
             }
@@ -161,8 +171,14 @@ impl AppConfig {
 
     pub fn save(&self) {
         let p = config_file_path();
+        let tmp = p.with_extension("json.tmp");
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(p, json);
+            if fs::write(&tmp, &json).is_ok() {
+                if fs::rename(&tmp, &p).is_err() {
+                    let _ = fs::write(&p, &json);
+                    let _ = fs::remove_file(&tmp);
+                }
+            }
         }
     }
 }

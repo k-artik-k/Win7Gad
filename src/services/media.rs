@@ -62,8 +62,18 @@ pub fn sample_media() -> MediaMetrics {
     }
 }
 
+fn init_thread_com() {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_MULTITHREADED,
+        );
+    }
+}
+
 pub fn media_play_pause() {
     std::thread::spawn(|| {
+        init_thread_com();
         if let Ok(op) = GlobalSystemMediaTransportControlsSessionManager::RequestAsync() {
             if let Ok(mgr) = op.get() {
                 if let Ok(s) = mgr.GetCurrentSession() {
@@ -78,6 +88,7 @@ pub fn media_play_pause() {
 
 pub fn media_next() {
     std::thread::spawn(|| {
+        init_thread_com();
         if let Ok(op) = GlobalSystemMediaTransportControlsSessionManager::RequestAsync() {
             if let Ok(mgr) = op.get() {
                 if let Ok(s) = mgr.GetCurrentSession() {
@@ -92,6 +103,7 @@ pub fn media_next() {
 
 pub fn media_prev() {
     std::thread::spawn(|| {
+        init_thread_com();
         if let Ok(op) = GlobalSystemMediaTransportControlsSessionManager::RequestAsync() {
             if let Ok(mgr) = op.get() {
                 if let Ok(s) = mgr.GetCurrentSession() {

@@ -1,7 +1,7 @@
 use quick_xml::events::Event;
 use quick_xml::Reader;
 
-use crate::services::http::http_get_string;
+use crate::services::http::{http_get_string, is_safe_http_url};
 
 #[derive(Debug, Clone)]
 pub struct RssItem {
@@ -120,6 +120,11 @@ pub fn parse_rss_or_atom(xml: &str) -> Result<RssFeed, String> {
                     if !cur_item.title.trim().is_empty() {
                         cur_item.title = cur_item.title.trim().to_string();
                         cur_item.summary = cur_item.summary.trim().chars().take(280).collect();
+                        if !is_safe_http_url(&cur_item.link) {
+                            cur_item.link.clear();
+                        } else {
+                            cur_item.link = cur_item.link.trim().to_string();
+                        }
                         items.push(cur_item.clone());
                         if items.len() >= 15 {
                             break;

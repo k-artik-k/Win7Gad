@@ -170,9 +170,24 @@ impl AssetStore {
                 return Some(key);
             }
         }
+        let meta = std::fs::metadata(path).ok()?;
+        if !meta.is_file() || meta.len() > 20 * 1024 * 1024 {
+            return None;
+        }
         let bytes = std::fs::read(path).ok()?;
-        let img = image::load_from_memory(&bytes).ok()?;
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+            .with_guessed_format()
+            .ok()?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(8192);
+        limits.max_image_height = Some(8192);
+        limits.max_alloc = Some(128 * 1024 * 1024);
+        reader.limits(limits);
+        let img = reader.decode().ok()?;
         let (w, h) = img.dimensions();
+        if w > 8192 || h > 8192 || (w as u64 * h as u64) > 32_000_000 {
+            return None;
+        }
         let resized = if max_dim > 0 && (w > max_dim || h > max_dim) {
             img.resize(max_dim, max_dim, image::imageops::FilterType::Triangle)
         } else {

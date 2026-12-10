@@ -4,6 +4,9 @@ use std::time::{Duration, Instant};
 
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -12,9 +15,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetWindowLongPtrW, LoadCursorW,
     RegisterClassW, SetWindowLongPtrW, ShowWindow, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW,
-    GWLP_USERDATA, IDC_ARROW, SW_HIDE, SW_SHOWNOACTIVATE, WM_ACTIVATE, WM_CHAR, WM_DPICHANGED,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP,
-    WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GWLP_USERDATA, IDC_ARROW, SW_HIDE, SW_SHOWNOACTIVATE, WM_ACTIVATE, WM_CAPTURECHANGED,
+    WM_CHAR, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_RBUTTONUP, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::config::{AppConfig, GadgetInstanceConfig, ZOrderMode};
@@ -373,8 +377,26 @@ impl FlyoutHost {
         let fpx_h = scale_dip_to_px(fh, self.dpi);
         let (gpx_w, _) = host.surface.pixel_size();
 
-        // Position beside gadget cleanly (left if gadget sits on right half of screen)
-        let candidate_x = if host.screen_x > 640 {
+        // Position beside gadget cleanly based on the active monitor's midpoint
+        let mon_mid_x = unsafe {
+            let hmon = MonitorFromPoint(
+                POINT {
+                    x: host.screen_x + (gpx_w as i32) / 2,
+                    y: host.screen_y,
+                },
+                MONITOR_DEFAULTTONEAREST,
+            );
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(hmon, &mut info).as_bool() {
+                (info.rcWork.left + info.rcWork.right) / 2
+            } else {
+                960
+            }
+        };
+        let candidate_x = if host.screen_x + (gpx_w as i32) / 2 > mon_mid_x {
             host.screen_x - fpx_w - 8
         } else {
             host.screen_x + (gpx_w as i32) + 8
@@ -478,6 +500,10 @@ unsafe extern "system" fn gadget_wnd_proc(
         }
         WM_LBUTTONUP => {
             let _ = ReleaseCapture();
+            crate::app::on_gadget_mouse_up(hwnd);
+            LRESULT(0)
+        }
+        WM_CAPTURECHANGED => {
             crate::app::on_gadget_mouse_up(hwnd);
             LRESULT(0)
         }

@@ -328,23 +328,26 @@ fn read_hklm_string(subkey: &str, value_name: &str) -> Option<String> {
             return None;
         }
         let mut ty = 0u32;
-        let mut size = 512u32;
-        let mut buf = vec![0u8; size as usize];
+        let mut buf = vec![0u16; 256];
+        let mut size = (buf.len() * 2) as u32;
         let res = RegQueryValueExW(
             hkey,
             &val_h,
             None,
             Some(&mut ty as *mut u32 as *mut _),
-            Some(buf.as_mut_ptr()),
+            Some(buf.as_mut_ptr() as *mut u8),
             Some(&mut size),
         );
         let _ = RegCloseKey(hkey);
         if res.is_err() || ty != REG_SZ.0 || size < 2 {
             return None;
         }
-        let u16_slice = std::slice::from_raw_parts(buf.as_ptr() as *const u16, (size as usize) / 2);
-        let end = u16_slice.iter().position(|&c| c == 0).unwrap_or(u16_slice.len());
-        Some(String::from_utf16_lossy(&u16_slice[..end]).trim().to_string())
+        let u16_len = ((size as usize) / 2).min(buf.len());
+        let end = buf[..u16_len]
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(u16_len);
+        Some(String::from_utf16_lossy(&buf[..end]).trim().to_string())
     }
 }
 

@@ -25,13 +25,17 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Run unit and security validation tests
+        run: cargo test --locked
+
       - name: Build native release binary
         run: cargo build --release --locked
 
       - name: Verify native Direct2D gadget renders
         shell: pwsh
         run: |
-          ./target/release/Win7Sidebar.exe --verify-render ./ci_renders
+          $p = Start-Process -FilePath ./target/release/Win7Sidebar.exe -ArgumentList "--verify-render", "./ci_renders" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Win7Sidebar verify-render failed with exit code $($p.ExitCode)" }
           $count = (Get-ChildItem ./ci_renders -Filter "*.png").Count
           if ($count -lt 42) { throw "Expected >= 42 rendered PNGs, got $count" }
 

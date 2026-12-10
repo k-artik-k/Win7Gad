@@ -1,11 +1,45 @@
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl, WinHttpOpen, WinHttpOpenRequest,
-    WinHttpQueryDataAvailable, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-    WinHttpSetTimeouts, URL_COMPONENTS, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_SECURE,
+    WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
+    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts, URL_COMPONENTS,
+    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
+    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP,
+    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 
+/// Strict validation blocking non-HTTP(S) schemes (file://, ms-msdt:, smb UNC, javascript:, control chars).
+pub fn is_safe_http_url(raw: &str) -> bool {
+    let s = raw.trim();
+    if s.is_empty() || s.len() > 2048 {
+        return false;
+    }
+    if s.chars()
+        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '<' | '>' | '\\'))
+    {
+        return false;
+    }
+    let rest = if let Some(r) = s.strip_prefix("https://") {
+        r
+    } else if let Some(r) = s.strip_prefix("HTTPS://") {
+        r
+    } else if let Some(r) = s.strip_prefix("http://") {
+        r
+    } else if let Some(r) = s.strip_prefix("HTTP://") {
+        r
+    } else {
+        return false;
+    };
+    let host = rest.split(&['/', '?', '#'][..]).next().unwrap_or("");
+    !host.is_empty() && !host.starts_with('@') && !host.contains('@')
+}
+
 pub fn http_get_string(url: &str, timeout_ms: i32) -> Result<String, String> {
+    let url = url.trim();
+    if !is_safe_http_url(url) {
+        return Err("Rejected unsafe or non-HTTP(S) URL".to_string());
+    }
+
     let url_h = HSTRING::from(url);
     let mut host_buf = vec![0u16; 256];
     let mut path_buf = vec![0u16; 2048];
@@ -29,15 +63,30 @@ pub fn http_get_string(url: &str, timeout_ms: i32) -> Result<String, String> {
         let scheme = utf16_slice_str(&scheme_buf, uc.dwSchemeLength as usize);
         let host = utf16_slice_str(&host_buf, uc.dwHostNameLength as usize);
         let path_part = utf16_slice_str(&path_buf, uc.dwUrlPathLength as usize);
+        if host.is_empty() || (!scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http")) {
+            return Err("Unsupported URL scheme".to_string());
+        }
         let is_https = scheme.eq_ignore_ascii_case("https");
         let port = uc.nPort;
 
         let ua = HSTRING::from("Win7Sidebar/3.0");
-        let h_session = WinHttpOpen(&ua, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
+        let h_session = WinHttpOpen(
+            &ua,
+            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        );
         if h_session.is_null() {
             return Err("WinHttpOpen failed".to_string());
         }
         let _ = WinHttpSetTimeouts(h_session, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
+        let policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+        let _ = WinHttpSetOption(
+            Some(h_session),
+            WINHTTP_OPTION_REDIRECT_POLICY,
+            Some(&policy.to_ne_bytes()),
+        );
 
         let host_h = HSTRING::from(host);
         let h_connect = WinHttpConnect(h_session, &host_h, port, 0);
@@ -51,7 +100,7 @@ pub fn http_get_string(url: &str, timeout_ms: i32) -> Result<String, String> {
         let flags = if is_https {
             WINHTTP_FLAG_SECURE
         } else {
-            windows::Win32::Networking::WinHttp::WINHTTP_OPEN_REQUEST_FLAGS(0)
+            WINHTTP_OPEN_REQUEST_FLAGS(0)
         };
         let h_req = WinHttpOpenRequest(
             h_connect,
@@ -78,6 +127,25 @@ pub fn http_get_string(url: &str, timeout_ms: i32) -> Result<String, String> {
             return Err(format!("HTTP request failed (win32 err {})", err));
         }
 
+        let mut status_code: u32 = 0;
+        let mut status_len = std::mem::size_of::<u32>() as u32;
+        if WinHttpQueryHeaders(
+            h_req,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            PCWSTR::null(),
+            Some(&mut status_code as *mut u32 as *mut _),
+            &mut status_len,
+            std::ptr::null_mut(),
+        )
+        .is_ok()
+            && status_code >= 400
+        {
+            let _ = WinHttpCloseHandle(h_req);
+            let _ = WinHttpCloseHandle(h_connect);
+            let _ = WinHttpCloseHandle(h_session);
+            return Err(format!("HTTP error status {}", status_code));
+        }
+
         let mut body = Vec::new();
         loop {
             let mut avail = 0u32;
@@ -87,7 +155,13 @@ pub fn http_get_string(url: &str, timeout_ms: i32) -> Result<String, String> {
             let chunk_len = avail.min(65536) as usize;
             let mut buf = vec![0u8; chunk_len];
             let mut read = 0u32;
-            if WinHttpReadData(h_req, buf.as_mut_ptr() as *mut _, chunk_len as u32, &mut read).is_err()
+            if WinHttpReadData(
+                h_req,
+                buf.as_mut_ptr() as *mut _,
+                chunk_len as u32,
+                &mut read,
+            )
+            .is_err()
                 || read == 0
             {
                 break;
@@ -121,5 +195,24 @@ pub fn url_encode(s: &str) -> String {
 
 fn utf16_slice_str(buf: &[u16], len: usize) -> String {
     let n = len.min(buf.len());
-    String::from_utf16_lossy(&buf[..n])
+    let sub = &buf[..n];
+    let z = sub.iter().position(|&c| c == 0).unwrap_or(sub.len());
+    String::from_utf16_lossy(&sub[..z])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_http_url;
+
+    #[test]
+    fn url_safety_blocks_dangerous_schemes() {
+        assert!(is_safe_http_url("https://example.com/feed.xml"));
+        assert!(is_safe_http_url("http://news.ycombinator.com/item?id=1"));
+        assert!(!is_safe_http_url("file:///C:/Windows/System32/calc.exe"));
+        assert!(!is_safe_http_url("ms-msdt:/id"));
+        assert!(!is_safe_http_url("javascript:alert(1)"));
+        assert!(!is_safe_http_url("\\\\evil-server\\share\\file.exe"));
+        assert!(!is_safe_http_url("https://user@evil.com/phish"));
+        assert!(!is_safe_http_url("https://example.com/\ncmd"));
+    }
 }

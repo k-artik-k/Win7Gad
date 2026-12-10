@@ -146,14 +146,19 @@ fn query_primary_ipv4() -> String {
     unsafe {
         let mut size = 0u32;
         let _ = GetIpAddrTable(None, &mut size, false);
-        if size == 0 {
+        if size < std::mem::size_of::<u32>() as u32 {
             return "—".to_string();
         }
-        let mut buf = vec![0u8; size as usize];
+        // Aligned u32 allocation guarantees alignment for MIB_IPADDRTABLE
+        let words = ((size as usize) + 3) / 4;
+        let mut buf = vec![0u32; words];
         let tbl_ptr = buf.as_mut_ptr() as *mut MIB_IPADDRTABLE;
         if GetIpAddrTable(Some(tbl_ptr), &mut size, false) == 0 {
             let tbl = &*tbl_ptr;
-            let count = tbl.dwNumEntries as usize;
+            let row_sz = std::mem::size_of_val(&tbl.table[0]);
+            let avail_bytes = (size as usize).min(words * 4).saturating_sub(4);
+            let max_rows = avail_bytes / row_sz.max(1);
+            let count = (tbl.dwNumEntries as usize).min(max_rows);
             let rows = std::slice::from_raw_parts(tbl.table.as_ptr(), count);
             for r in rows {
                 let ip = r.dwAddr.to_le_bytes();
