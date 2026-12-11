@@ -1,38 +1,37 @@
 # 💡 Idea & Story
 
-## Why Recreate Windows 7 Gadgets Again — This Time in Native Rust?
+## Why Recreate Windows 7 Desktop Gadgets Again — This Time in Native Rust?
 
-Windows Vista and Windows 7 Desktop Gadgets had a special warmth: frosted Aero Glass frames, fine specular highlights, brushed steel dials, and calm glanceable utility that sat comfortably on your wallpaper without begging for attention.
+Windows Vista and Windows 7 Desktop Gadgets felt calm and personal: brushed chrome meters, glossy glass highlights, tear-off orange calendar sheets, and subtle desktop tools sitting right above your wallpaper — without bulky browser runtimes or web dashboard cards.
 
 This project evolved across **three distinct chapters**:
 
-1. **[Win7Gad v1 (Feb 2026)](https://github.com/k-artik-k/Win7Gad/tree/v1)** — Our original nostalgic prototype built in Electron with 3 hand-crafted gadgets (`Clock`, `Calendar`, and `Picture Puzzle`) and a glass sidebar dock.
-2. **[Win7Gad v2 (Electron Preservation Runtime)](https://github.com/k-artik-k/Win7Gad/tree/v2)** — Reverse-engineered Microsoft's original 2009 `sidebar.exe` and `Gadgets/` packages so all 9 classic HTML/JS gadgets worked across Windows, macOS, and Linux.
-3. **Win7Gad v3 (Current `main` — 100% Pure Rust Native)** — Rebuilt **from scratch in pure Rust + Win32 + Direct2D**, throwing out Electron, Chromium, WebView2, HTML, CSS, and JavaScript completely.
+1. **[Win7Gad v1 (Feb 2026)](https://github.com/k-artik-k/Win7Gad/tree/v1)** — Our original nostalgic prototype built in Electron with 3 hand-crafted gadgets (`Clock`, `Calendar`, and `Picture Puzzle`).
+2. **[Win7Gad v2 (Electron Preservation Runtime)](https://github.com/k-artik-k/Win7Gad/tree/v2)** — Reverse-engineered Microsoft's original 2009 `sidebar.exe` and `Gadgets/` packages so all 9 classic Windows 7 gadgets rendered accurately with their original chrome hover toolbars and white-and-sapphire Gallery.
+3. **Win7Gad v3.1 (Current `main` — `win7-sidebar/`, Pure Rust Native)** — Combines the **pure-Rust Win32 + Direct2D architecture** with the **authentic Windows 7 floating UX and original extracted artwork** from `v2` — completely removing Electron, Chromium, WebView2, HTML, CSS, and JavaScript.
 
 ---
 
 ## Why Go 100% Native on Windows 10 & 11?
 
-Shipping a tiny desktop clock and CPU meter inside a ~150 MB Chromium bundle with multiple renderer processes always felt slightly backwards compared to the original lean C++/GDI+ Windows Sidebar experience.
+Shipping desktop widgets inside a ~100+ MB Chromium bundle with multiple renderer processes always felt backwards compared to the lean native Windows experience.
 
-Going pure Rust native delivers:
+Going pure Rust native inside `win7-sidebar/` delivers:
 
-| Metric | Electron v2 Runtime | Rust Native v3 |
+| Metric | Electron v2 Runtime | Rust Native v3.1 (`win7-sidebar/`) |
 | :--- | :--- | :--- |
-| **Distributable binary** | ~100+ MB bundle + ASAR + Chromium | **3.69 MB single `Win7Sidebar.exe`** |
-| **Live memory footprint** | ~280–420 MB across GPU + renderer processes | **~45 MB total Working Set** |
-| **Idle CPU usage** | Chromium Compositor wakeups | **Smart per-gadget scheduler (~0% idle)** |
-| **OS telemetry fidelity** | Approximate Node `os` polling | **Direct Win32 `GetSystemTimes`, WASAPI, `wlanapi.dll`, WinRT SMTC, `GetIfTable2`** |
-| **Asset portability** | Loose folders + external DLL/font quirks | **307 original PNGs & ICO compiled right inside `.exe`** |
+| **Distributable binary** | ~100+ MB bundle + ASAR + Chromium | **4.62 MB single `Win7Sidebar.exe`** |
+| **Live memory footprint** | ~280–420 MB across GPU + renderer processes | **~56 MB total Working Set** |
+| **Idle CPU usage** | Chromium compositor wakeups | **Smart per-gadget scheduler (~0% idle)** |
+| **OS telemetry fidelity** | Approximate Node polling | **Direct Win32 `GetSystemTimes`, WASAPI, `wlanapi.dll`, WinRT SMTC, `GetIfTable2`** |
+| **Visuals & UX** | HTML/CSS gadget windows | **Original Win7 `sidebar.exe` chrome sprites & gadget PNGs rendered via Direct2D** |
 
 ---
 
-## Design Philosophy: Aero, Not Modern Web Cards
+## Design Philosophy: Pure Desktop Gadgets, No Side Rail Clutter
 
-Instead of soft oversized pill cards and generic Tailwind UI gradients, every surface follows Vista / Windows 7 proportions:
+True to how most people actually used Windows 7 Desktop Gadgets:
 
-- **Crisp 3–4px corners** with a 1px dark outer rim and 1px inner specular highlight bevel.
-- **Vertical glass gradient** with a top specular sheen band (`glass_shine_top` → `glass_shine_mid`).
-- **Original Win7 bitmaps preserved**: All 8 clock dial & hand textures, both dual-dial CPU/RAM chrome gauges & glass reflections, Calendar orange tear-off sheets, 47 Weather sky scenes & icons, and Sidebar toolbar hover buttons (`chrome_close`, `chrome_options`, `chrome_drag`, `chrome_dock`, `chrome_undock`).
-- **Both themes included**: **Aero Dark Glass** and **Aero Light Frosted**.
+- **Float straight on your wallpaper**: No forced dark side-rail strip blocking screen space — gadgets float independently on `Desktop Layer` (`Progman` owner + `HWND_BOTTOM`) or `Always on Top`.
+- **Hover Chrome from `sidebar.exe`**: Moving the pointer over any gadget reveals Windows 7's vertical glass toolbar (`Close`, `Larger/Smaller Size`, `Options`, `Drag Grip`) clipped directly from the 3-state sprite sheets.
+- **Authentic original gadget skins**: Includes all 9 classic Windows 7 skin sets (`Calendar`, `Clock`, `CPU Meter`, `Weather`, `Currency`, `Feed Headlines`, `Picture Puzzle`, `Slide Show`, and `Windows Media Center`), paired with modern Windows 10/11 utilities in matching Aero Dark Glass and Light Frosted themes.

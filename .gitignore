@@ -1,9 +1,11 @@
 # Rust build artifacts & verification output
 target/
+win7-sidebar/target/
 verify_renders/
+win7-sidebar/verify_renders/
 *.log
 
-# Legacy Electron / original Win7 PE binaries & caches (preserved on v1/v2 branches, kept locally)
+# Original Win7 PE binaries & package files kept untouched locally
 sidebar-app/
 node_modules/
 dist/

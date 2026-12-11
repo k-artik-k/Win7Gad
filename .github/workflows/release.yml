@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag to attach build artifacts to (e.g. v3.0.0)'
+        description: 'Release tag to attach build artifacts to (e.g. v3.1.0)'
         required: false
         default: ''
 
@@ -17,6 +17,9 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: win7-sidebar
 
     steps:
       - name: Checkout repository
@@ -37,7 +40,7 @@ jobs:
           $p = Start-Process -FilePath ./target/release/Win7Sidebar.exe -ArgumentList "--verify-render", "./ci_renders" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Win7Sidebar verify-render failed with exit code $($p.ExitCode)" }
           $count = (Get-ChildItem ./ci_renders -Filter "*.png").Count
-          if ($count -lt 42) { throw "Expected >= 42 rendered PNGs, got $count" }
+          if ($count -lt 44) { throw "Expected >= 44 rendered PNGs, got $count" }
 
       - name: Package portable release artifacts
         shell: pwsh
@@ -52,4 +55,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
-          files: upload_assets/*
+          files: win7-sidebar/upload_assets/*
